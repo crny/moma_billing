@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# PyInstaller 中间产物与分发包（保留 build/*.spec、build/*.ps1、build/*.sh）
+build/moma_billing/
+dist/
+
+# 运行输出与临时文件
+output/
+*.log
+.DS_Store
+
+# 本地配置与验证临时目录
+.local_config/
+.test_*/
+.verify_*/
+.pytest_tmp/
+
+# WorkBuddy 项目数据与需求/设计文档（不入库）
+.workbuddy/
+模型费用分摊工具_需求报告.md
+开发任务拆分.md
+*.docx

@@ -1,0 +1,57 @@
+schema_version: 1
+
+# 单价为「优惠后单价（元 / 100万 token）」，用于费用缓存缺失时的降级重算
+models:
+  - model_key: deepseek-v4.1-flash
+    display_name: deepseek-v4.1-flash
+    bill_spec: DeepSeek-V4.1-flash-48-呼池
+    order_id: "10075507593"
+    discount: 0.9
+    filename_keywords: ["deepseek-v4.1-flash"]
+    header_keywords: ["夜间总输入", "白天总输入"]
+    pricing:
+      night_net_input: 0.9
+      night_cache_hit: 0.018
+      night_output: 3.6
+      day_net_input: 1.8
+      day_cache_hit: 0.036
+      day_output: 7.2
+
+  - model_key: deepseek-v4.1-flash-1017
+    display_name: deepseek-v4.1-flash-1017
+    bill_spec: "DeepSeek-V4.1-Flash-1017(企业版）"
+    order_id: "10076067814"
+    discount: 0.4
+    filename_keywords: ["1017"]
+    header_keywords: ["输入忙时", "输入闲时"]
+    pricing:
+      night_net_input: 0.4
+      night_cache_hit: 0.008
+      night_output: 1.6
+      day_net_input: 0.8
+      day_cache_hit: 0.016
+      day_output: 3.2
+
+  - model_key: glm-5.3
+    display_name: glm-5.3
+    bill_spec: GLM-5.3-48-呼池
+    order_id: "10075507394"
+    discount: 0.48
+    filename_keywords: ["glm-5.3"]
+    header_keywords: ["总输入token(含缓存)"]
+    pricing:
+      net_input: 3.84
+      cache_hit: 0.96
+      output: 13.44
+
+  - model_key: glm-5.3-flash
+    display_name: glm-5.3-flash
+    bill_spec: GLM-5.3-Flash-48-呼池
+    order_id: "10075507477"
+    discount: 0.5
+    filename_keywords: ["glm5.3-flash", "glm-5.3-flash"]
+    header_keywords: ["总输入tokens(含缓存)"]
+    pricing:
+      net_input: 0.4
+      cache_hit: 0.115
+      output: 1.4

@@ -1,0 +1,24 @@
+schema_version: 1
+
+# 口径设置（对应需求报告 Q-01～Q-16）
+token_total_basis: gross_input_plus_output   # gross_input_plus_output | net_input_plus_output
+month_format: YYYYMM
+head_fix_enabled: false                      # false=严格沿用 222.xlsx 表头原文；true=修正笔误为规范名
+glm_no_time_slot_target: night               # night | day
+public_department_name: 公摊                 # 是否公摊=是 的 api_key 独立归入该部门
+unallocated_department_name: 未分配
+missing_department_name: 未指定部门
+same_name_multi_department_split: true       # Q-15 同名跨部门保护
+include_missing_department_in_reports: true
+include_empty_department_sheets: false
+reconcile_threshold_pct: 1.0                 # 差异率告警阈值（%）
+diff_suspend_department: ""                  # 如需与账单调平，指定挂账部门，留空表示不调平
+multi_bill_conflict_strategy: accumulate     # accumulate | replace_whole_file
+admin_model_order: registry                  # registry | first_seen
+sheet_order: first_seen                      # first_seen | sorted
+
+# 输出与覆盖策略
+output_filename_pattern: "模型费用分摊_{periods}.xlsx"
+unallocated_filename_pattern: "未分配_{periods}.xlsx"
+report_filename_pattern: "校验报告_{periods}.xlsx"
+overwrite_existing: false                    # false=同名自动追加时间戳
