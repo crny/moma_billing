@@ -11,9 +11,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - runner: macos-14   # Apple Silicon
+          - runner: macos-15        # Apple Silicon（macos-14 已退役）
             arch: arm64
-          - runner: macos-13   # Intel
+          - runner: macos-15-intel  # Intel（macos-13 已退役）
             arch: x86_64
     runs-on: ${{ matrix.runner }}
     permissions:
