@@ -16,6 +16,8 @@ jobs:
           - runner: macos-13   # Intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,4 +52,3 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/模型费用分摊工具_macos_${{ matrix.arch }}.zip
-          generate_release_notes: true

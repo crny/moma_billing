@@ -9,6 +9,8 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,4 +46,3 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist\模型费用分摊工具_windows_x64.zip
-          generate_release_notes: true
