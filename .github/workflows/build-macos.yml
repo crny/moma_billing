@@ -8,14 +8,7 @@ on:
 
 jobs:
   build-macos:
-    strategy:
-      matrix:
-        include:
-          - runner: macos-15        # Apple Silicon（macos-14 已退役）
-            arch: arm64
-          - runner: macos-15-intel  # Intel（macos-13 已退役）
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15        # Apple Silicon (arm64)
     permissions:
       contents: write
     steps:
@@ -39,16 +32,16 @@ jobs:
       - name: Package zip
         run: |
           cd dist
-          zip -qry "模型费用分摊工具_macos_${{ matrix.arch }}.zip" "模型费用分摊工具" "模型费用分摊工具.app"
+          zip -qry "模型费用分摊工具_macos_arm64.zip" "模型费用分摊工具" "模型费用分摊工具.app"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: moma-billing-macos-${{ matrix.arch }}
-          path: dist/模型费用分摊工具_macos_${{ matrix.arch }}.zip
+          name: moma-billing-macos-arm64
+          path: dist/模型费用分摊工具_macos_arm64.zip
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/模型费用分摊工具_macos_${{ matrix.arch }}.zip
+          files: dist/模型费用分摊工具_macos_arm64.zip
