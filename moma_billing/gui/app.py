@@ -27,6 +27,14 @@ def _ensure_tcl_library() -> None:
 
 _ensure_tcl_library()
 
+if sys.platform == "win32":
+    # Windows 高 DPI 缩放下避免界面被放大裁切
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -46,8 +54,12 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"模型费用分摊工具 v{__version__}")
-        self.geometry("960x720")
-        self.minsize(840, 620)
+        # 按实际屏幕尺寸自适应初始窗口，避免低分辨率 / 高 DPI 下内容被裁切
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        win_w = min(980, max(680, int(sw * 0.92)))
+        win_h = min(720, max(460, int(sh * 0.82)))
+        self.geometry(f"{win_w}x{win_h}+{max(0, (sw - win_w) // 2)}+{max(0, (sh - win_h) // 3)}")
+        self.minsize(640, 440)
         self.config = load_config()
         self.registry = load_models(self.config)
         self.models_file = Path(self.config["_models_file"])
@@ -59,68 +71,99 @@ class App(tk.Tk):
         self.after(120, self._poll)
 
     def _build(self):
-        top = ttk.Frame(self, padding=8)
-        top.pack(fill="x")
-        ttk.Label(top, text="移动模型费用分摊", font=("Microsoft YaHei", 14, "bold")).pack(side="left")
+        # 顶部工具栏（固定）
+        top = ttk.Frame(self, padding=(8, 6))
+        top.pack(side="top", fill="x")
+        ttk.Label(top, text="移动模型费用分摊", font=("Microsoft YaHei", 13, "bold")).pack(side="left")
         ttk.Button(top, text="口径设置", command=self._settings).pack(side="right", padx=4)
         ttk.Button(top, text="模型注册表", command=self._models).pack(side="right", padx=4)
 
+        # 底部操作栏（固定，任何屏幕高度下都可见）
+        f5 = ttk.Frame(self, padding=(8, 6))
+        f5.pack(side="bottom", fill="x")
+        self.btn_generate = ttk.Button(f5, text="生成分摊报表", command=self._generate, state="disabled")
+        self.btn_generate.pack(side="left")
+        self.btn_open = ttk.Button(f5, text="打开输出目录", command=self._open_output, state="disabled")
+        self.btn_open.pack(side="left", padx=6)
+        self.progress = ttk.Progressbar(f5, mode="indeterminate", length=100)
+        self.progress.pack(side="left", padx=6)
+        self.lbl_status = ttk.Label(f5, text="就绪：请先导入移动流水/账单与用户信息")
+        self.lbl_status.pack(side="left", padx=6)
+
+        # 中间主体：可垂直滚动，窗口高度不足时仍可完整访问所有分区
+        outer = ttk.Frame(self)
+        outer.pack(side="top", fill="both", expand=True)
+        self._canvas = tk.Canvas(outer, highlightthickness=0, bd=0)
+        vbar = ttk.Scrollbar(outer, orient="vertical", command=self._canvas.yview)
+        self._canvas.configure(yscrollcommand=vbar.set)
+        vbar.pack(side="right", fill="y")
+        self._canvas.pack(side="left", fill="both", expand=True)
+        body = ttk.Frame(self._canvas, padding=(4, 2))
+        self._body_id = self._canvas.create_window((0, 0), window=body, anchor="nw")
+        body.bind("<Configure>", lambda e: self._canvas.configure(scrollregion=self._canvas.bbox("all")))
+        self._canvas.bind("<Configure>", self._on_canvas_configure)
+        self._canvas.bind("<MouseWheel>", self._on_wheel)
+        self._canvas.bind("<Button-4>", self._on_wheel)
+        self._canvas.bind("<Button-5>", self._on_wheel)
+
         # ① 移动数据导入
-        f1 = ttk.LabelFrame(self, text="① 移动数据导入（流水 / 账单）", padding=8)
-        f1.pack(fill="x", padx=8, pady=4)
+        f1 = ttk.LabelFrame(body, text="① 移动数据导入（流水 / 账单）", padding=6)
+        f1.pack(fill="x", padx=4, pady=3)
         bar1 = ttk.Frame(f1)
         bar1.pack(fill="x")
         ttk.Button(bar1, text="导入移动流水/账单", command=self._import_inputs).pack(side="left")
         ttk.Button(bar1, text="清空导入", command=self._clear_inputs).pack(side="left", padx=6)
         self.lbl_input_count = ttk.Label(bar1, text="流水 0 份 / 账单 0 份")
-        self.lbl_input_count.pack(side="left", padx=14)
-        self.lst_inputs = tk.Listbox(f1, height=3)
-        self.lst_inputs.pack(fill="x", pady=(6, 0))
+        self.lbl_input_count.pack(side="left", padx=10)
+        self.lst_inputs = tk.Listbox(f1, height=2)
+        self.lst_inputs.pack(fill="x", pady=(4, 0))
         self.lst_inputs.bind("<Delete>", lambda e: self._remove_selected_input())
 
         # ② 用户信息导入
-        f2 = ttk.LabelFrame(self, text="② 用户信息导入", padding=8)
-        f2.pack(fill="x", padx=8, pady=4)
+        f2 = ttk.LabelFrame(body, text="② 用户信息导入", padding=6)
+        f2.pack(fill="x", padx=4, pady=3)
         bar2 = ttk.Frame(f2)
         bar2.pack(fill="x")
         ttk.Button(bar2, text="导入用户信息", command=self._import_user).pack(side="left")
         ttk.Button(bar2, text="清空导入", command=self._clear_user).pack(side="left", padx=6)
         self.lbl_user = ttk.Label(bar2, text="未导入用户信息包中间表")
-        self.lbl_user.pack(side="left", padx=14)
+        self.lbl_user.pack(side="left", padx=10)
 
         # ③ 识别预览
-        f3 = ttk.LabelFrame(self, text="③ 识别预览（自动刷新）", padding=8)
-        f3.pack(fill="x", padx=8, pady=4)
+        f3 = ttk.LabelFrame(body, text="③ 识别预览（自动刷新）", padding=6)
+        f3.pack(fill="x", padx=4, pady=3)
         self.lbl_preview1 = ttk.Label(f3, text="模型清单：—  |  账期：—")
         self.lbl_preview1.pack(anchor="w")
         self.lbl_preview2 = ttk.Label(f3, text="明细 0 行 | 部门分表 0 个 | 未分配 api_key：0 个 / ¥0.00")
-        self.lbl_preview2.pack(anchor="w", pady=(4, 0))
+        self.lbl_preview2.pack(anchor="w", pady=(2, 0))
 
-        # ④ 告警与校验明细
-        f4 = ttk.LabelFrame(self, text="④ 告警与校验明细", padding=8)
-        f4.pack(fill="both", expand=True, padx=8, pady=4)
+        # ④ 告警与校验明细（带独立滚动条，高度不抢占其他分区）
+        f4 = ttk.LabelFrame(body, text="④ 告警与校验明细", padding=6)
+        f4.pack(fill="x", padx=4, pady=3)
         bar4 = ttk.Frame(f4)
         bar4.pack(fill="x")
         ttk.Button(bar4, text="导出告警清单", command=self._export_issues).pack(side="right")
         cols = ("级别", "代码", "说明", "来源文件", "Sheet", "行号", "api_key")
-        self.tree = ttk.Treeview(f4, columns=cols, show="headings", height=10)
+        self.tree = ttk.Treeview(f4, columns=cols, show="headings", height=6)
         widths = (70, 130, 320, 170, 100, 50, 100)
         for c, w in zip(cols, widths):
             self.tree.heading(c, text=c)
             self.tree.column(c, width=w, anchor="w")
-        self.tree.pack(fill="both", expand=True, pady=(6, 0))
+        tree_bar = ttk.Scrollbar(f4, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=tree_bar.set)
+        self.tree.pack(side="left", fill="both", expand=True, pady=(4, 0))
+        tree_bar.pack(side="right", fill="y", pady=(4, 0))
 
-        # ⑤ 生成
-        f5 = ttk.Frame(self, padding=8)
-        f5.pack(fill="x")
-        self.btn_generate = ttk.Button(f5, text="生成分摊报表", command=self._generate, state="disabled")
-        self.btn_generate.pack(side="left")
-        self.btn_open = ttk.Button(f5, text="打开输出目录", command=self._open_output, state="disabled")
-        self.btn_open.pack(side="left", padx=8)
-        self.progress = ttk.Progressbar(f5, mode="indeterminate", length=160)
-        self.progress.pack(side="left", padx=8)
-        self.lbl_status = ttk.Label(f5, text="就绪：请先导入移动流水/账单与用户信息")
-        self.lbl_status.pack(side="left", padx=8)
+    def _on_canvas_configure(self, event):
+        self._canvas.itemconfigure(self._body_id, width=event.width)
+
+    def _on_wheel(self, event):
+        if getattr(event, "num", 0) == 4:
+            self._canvas.yview_scroll(-1, "units")
+        elif getattr(event, "num", 0) == 5:
+            self._canvas.yview_scroll(1, "units")
+        else:
+            self._canvas.yview_scroll(-int(getattr(event, "delta", 0) / 120), "units")
 
     # ---- 导入动作 ----
     def _import_inputs(self):

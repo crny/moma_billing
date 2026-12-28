@@ -10,11 +10,40 @@ import yaml
 from moma_billing.config import ASSETS_DIR, default_config_dir, save_config, save_models
 
 
+def _fit_screen(win, width: int, height: int) -> None:
+    """按屏幕可用尺寸限制弹窗大小并居中，避免低分辨率下按钮被裁切。"""
+    sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+    w = min(width, max(480, int(sw * 0.92)))
+    h = min(height, max(340, int(sh * 0.85)))
+    win.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
+
+
+def _scrollable_frame(parent):
+    """构造带垂直滚动条的容器，返回可放入控件的内部 Frame。"""
+    canvas = tk.Canvas(parent, highlightthickness=0, bd=0)
+    vbar = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=vbar.set)
+    vbar.pack(side="right", fill="y")
+    canvas.pack(side="left", fill="both", expand=True)
+    inner = ttk.Frame(canvas)
+    wid = canvas.create_window((0, 0), window=inner, anchor="nw")
+    inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda e: canvas.itemconfigure(wid, width=e.width))
+    canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-int(e.delta / 120), "units"))
+    return inner
+
+
+def _scrollable_page(notebook, title: str):
+    page = ttk.Frame(notebook)
+    notebook.add(page, text=title)
+    return _scrollable_frame(page)
+
+
 class SettingsDialog(tk.Toplevel):
     def __init__(self, parent, config: Dict):
         super().__init__(parent)
         self.title("口径设置")
-        self.geometry("560x520")
+        _fit_screen(self, 560, 520)
         self.transient(parent)
         self.grab_set()
         self.config = config
@@ -39,11 +68,9 @@ class SettingsDialog(tk.Toplevel):
 
     def _build(self):
         nb = ttk.Notebook(self)
-        nb.pack(fill="both", expand=True, padx=10, pady=10)
-        p1 = ttk.Frame(nb)
-        p2 = ttk.Frame(nb)
-        nb.add(p1, text="业务口径")
-        nb.add(p2, text="输出与对账")
+        nb.pack(fill="both", expand=True, padx=10, pady=6)
+        p1 = _scrollable_page(nb, "业务口径")
+        p2 = _scrollable_page(nb, "输出与对账")
 
         self._add(p1, "token_total_basis", "token总量口径", ["gross_input_plus_output", "net_input_plus_output"])
         self._add(p1, "month_format", "月份格式", ["YYYYMM", "YYYY-MM", "CN"])
@@ -63,7 +90,7 @@ class SettingsDialog(tk.Toplevel):
         self._add(p2, "overwrite_existing", "允许覆盖同名输出", kind="bool")
 
         bar = ttk.Frame(self)
-        bar.pack(fill="x", pady=8)
+        bar.pack(side="bottom", fill="x", pady=6)
         ttk.Button(bar, text="打开配置目录", command=self._open_dir).pack(side="left", padx=10)
         ttk.Button(bar, text="恢复默认配置", command=self._reset).pack(side="left", padx=6)
         ttk.Button(bar, text="保存", command=self._save).pack(side="right", padx=10)
@@ -110,7 +137,7 @@ class ModelsDialog(tk.Toplevel):
     def __init__(self, parent, config: Dict, models_data: Dict):
         super().__init__(parent)
         self.title("模型注册表")
-        self.geometry("920x420")
+        _fit_screen(self, 920, 420)
         self.transient(parent)
         self.grab_set()
         self.config = config
@@ -119,20 +146,23 @@ class ModelsDialog(tk.Toplevel):
 
     def _build(self):
         bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=8, pady=6)
+        bar.pack(side="top", fill="x", padx=8, pady=6)
         ttk.Button(bar, text="新增模型", command=self._add_row).pack(side="left", padx=4)
         ttk.Button(bar, text="删除选中", command=self._del_row).pack(side="left", padx=4)
         ttk.Button(bar, text="保存注册表", command=self._save).pack(side="right", padx=4)
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="right")
 
         cols = self.COLS
-        self.tree = ttk.Treeview(self, columns=cols, show="headings", height=16)
+        self.tree = ttk.Treeview(self, columns=cols, show="headings", height=10)
         widths = {"model_key": 200, "display_name": 200, "bill_spec": 220,
                   "order_id": 110, "discount": 70, "filename_keywords": 220}
         for c in cols:
             self.tree.heading(c, text=c)
             self.tree.column(c, width=widths[c], anchor="w")
-        self.tree.pack(fill="both", expand=True, padx=8, pady=4)
+        bar_tree = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=bar_tree.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=4)
+        bar_tree.pack(side="right", fill="y", padx=(0, 8), pady=4)
         self.tree.bind("<Double-1>", self._edit_cell)
 
         for item in self.models_data.get("models", []):
