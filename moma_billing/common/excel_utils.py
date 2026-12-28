@@ -47,6 +47,27 @@ def file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def diagnose_xlsx(path: Path) -> str:
+    """对无法打开的 .xlsx 给出格式诊断，便于用户定位原因。"""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(512)
+    except OSError:
+        return "文件不可读"
+    if not head:
+        return "空文件"
+    if head.startswith(b"PK\x03\x04"):
+        return "zip 头正常但内部 XML 损坏或加密，请用 Excel 重新另存为 .xlsx"
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return "实为旧版 .xls（OLE2）格式，请用 Excel 另存为 .xlsx"
+    stripped = head.lstrip().lower()
+    if stripped.startswith((b"<html", b"<!doctype", b"<table", b"<?xml")):
+        return "实为 HTML/XML 网页表格，请用 Excel 另存为 .xlsx"
+    if stripped.startswith((b"\xef\xbb\xbf",)) or b"," in head[:200] and b"\n" in head[:200]:
+        return "疑似 CSV/文本文件改了 .xlsx 后缀，请用 Excel 另存为 .xlsx"
+    return "非标准 xlsx 文件（可能损坏或扩展名不符），请用 Excel 打开后重新另存为 .xlsx"
+
+
 def open_readonly(path: Path, data_only: bool = True):
     """以只读方式打开工作簿；返回 (workbook, epoch_1904)。"""
     wb = load_workbook(path, data_only=data_only, read_only=True)

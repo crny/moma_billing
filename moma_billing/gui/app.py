@@ -227,13 +227,16 @@ class App(tk.Tk):
         sheets = ["用量明细", "汇总明细"] + s.departments + ["发财务", "发行政部"]
         label = f"{s.periods[0]}-{s.periods[-1]}" if len(s.periods) > 1 else (s.periods[0] if s.periods else "全部")
         out_dir = Path.cwd() / "output"
+        skipped = sum(1 for i in self.last_result.issues if i.code == "XLSX_OPEN")
         info = (
             f"将生成 3 个工作簿到：{out_dir}\n\n"
             f"主工作簿 Sheet（{len(sheets)} 个）：{', '.join(sheets)}\n"
             f"未分配工作簿：用量明细 / 汇总明细 / 发财务 / 发行政部\n"
             f"校验报告：运行摘要 / 对账表 / 缺项表 / 告警明细 / 勾稽检查 / 部门Sheet映射\n\n"
             f"已分配 ¥{s.allocated_fee:.2f}（含公摊 ¥{s.public_fee:.2f}），"
-            f"未分配 ¥{s.unallocated_fee:.2f}（不计入主结果）\n\n确认生成？"
+            f"未分配 ¥{s.unallocated_fee:.2f}（不计入主结果）\n"
+            + (f"注意：有 {skipped} 个无法打开的 .xlsx 文件已跳过，请确认不是有效流水/账单\n" if skipped else "")
+            + "\n确认生成？"
         )
         if not messagebox.askyesno("生成前确认", info):
             return
@@ -261,6 +264,7 @@ class App(tk.Tk):
 
     def _render(self, result: PipelineResult, kind: str):
         s = result.summary
+        self.lbl_input_count.config(text=f"流水 {s.flow_files} 份 / 账单 {s.bill_files} 份")
         self.lbl_preview1.config(text=f"模型清单：{', '.join(s.models) or '—'}  |  账期：{', '.join(s.periods) or '—'}")
         self.lbl_preview2.config(
             text=f"明细 {s.flow_rows} 行 | 部门分表 {len(s.departments)} 个 | "

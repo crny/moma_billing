@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List
 
 from moma_billing.common.excel_utils import (
+    diagnose_xlsx,
     file_sha256,
     first_nonempty_row,
     iter_xlsx_files,
@@ -93,7 +94,15 @@ def scan_paths(paths: Iterable[Path], issues: List[Issue]) -> ScanResult:
         try:
             wb, epoch_1904 = open_readonly(path, data_only=True)
         except Exception as exc:
-            issues.append(Issue(IssueLevel.ERROR, "XLSX_OPEN", f"工作簿打开失败：{exc}", str(path)))
+            hint = diagnose_xlsx(path)
+            issues.append(
+                Issue(
+                    IssueLevel.WARNING,
+                    "XLSX_OPEN",
+                    f"工作簿打开失败，已跳过（{hint}）：{exc}",
+                    str(path),
+                )
+            )
             continue
         try:
             for ws in wb.worksheets:

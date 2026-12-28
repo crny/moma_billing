@@ -238,6 +238,29 @@ def test_bad_inputs_and_masking(cfg, tmp_path):
     assert any(i.code == "BAD_DATE" for i in issues)
 
 
+def test_broken_xlsx_skipped_with_warning(cfg, tmp_path):
+    """损坏/伪 .xlsx 文件应给出格式诊断并跳过，不阻断有效流水生成。"""
+    import shutil
+    data = tmp_path / "data"
+    data.mkdir()
+    for p in REAL_DIR.glob("*.xlsx"):
+        if not p.name.startswith("."):
+            shutil.copy2(p, data / p.name)
+    (data / "假文件_文本.xlsx").write_text("api_key,dt,model\n", encoding="utf-8")
+    (data / "旧格式_xls.xlsx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64)
+
+    users = make_user_table(tmp_path / "users.xlsx", ["apikey-a"])
+    res = run(cfg, load_models(cfg), [data], [users], tmp_path / "out")
+    assert not res.has_blocking_errors
+    assert len(res.flows) == 1993
+    assert set(res.output_paths) == {"main", "unallocated", "report"}
+    skipped = [i for i in res.issues if i.code == "XLSX_OPEN"]
+    assert len(skipped) == 2
+    assert all(i.level == IssueLevel.WARNING for i in skipped)
+    assert any("旧版 .xls" in i.message for i in skipped)
+    assert any("CSV/文本" in i.message for i in skipped)
+
+
 def test_two_user_sheets_and_public_department(cfg, tmp_path):
     """T-20：在职/离职双表均属已分配；是否公摊=是 独立成公摊部门并进入发财务/发行政部。"""
     reg = load_models(cfg)
