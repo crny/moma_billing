@@ -95,11 +95,16 @@ def scan_paths(paths: Iterable[Path], issues: List[Issue]) -> ScanResult:
             wb, epoch_1904 = open_readonly(path, data_only=True)
         except Exception as exc:
             hint = diagnose_xlsx(path)
+            try:
+                size_txt = f"{path.stat().st_size / 1024:.1f}KB"
+            except OSError:
+                size_txt = "未知大小"
             issues.append(
                 Issue(
                     IssueLevel.WARNING,
                     "XLSX_OPEN",
-                    f"工作簿打开失败，已跳过（{hint}）：{exc}",
+                    f"[{path.name} · {size_txt}] 打开失败已跳过（{hint}）；"
+                    f"请确认文件已完整下载/同步，并用 Excel 另存为 .xlsx：{exc}",
                     str(path),
                 )
             )
