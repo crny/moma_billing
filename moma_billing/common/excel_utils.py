@@ -48,7 +48,7 @@ def file_sha256(path: Path) -> str:
 
 
 def diagnose_xlsx(path: Path) -> str:
-    """对无法打开的 .xlsx 给出格式诊断，便于用户定位原因。"""
+    """对无法打开的 .xlsx 给出格式诊断，并附带文件头十六进制便于定位。"""
     try:
         with open(path, "rb") as f:
             head = f.read(512)
@@ -56,16 +56,20 @@ def diagnose_xlsx(path: Path) -> str:
         return "文件不可读"
     if not head:
         return "空文件"
+    head_hex = " ".join(f"{b:02X}" for b in head[:8])
     if head.startswith(b"PK\x03\x04"):
-        return "zip 头正常但内部 XML 损坏或加密，请用 Excel 重新另存为 .xlsx"
-    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
-        return "实为旧版 .xls（OLE2）格式，请用 Excel 另存为 .xlsx"
-    stripped = head.lstrip().lower()
-    if stripped.startswith((b"<html", b"<!doctype", b"<table", b"<?xml")):
-        return "实为 HTML/XML 网页表格，请用 Excel 另存为 .xlsx"
-    if stripped.startswith((b"\xef\xbb\xbf",)) or b"," in head[:200] and b"\n" in head[:200]:
-        return "疑似 CSV/文本文件改了 .xlsx 后缀，请用 Excel 另存为 .xlsx"
-    return "非标准 xlsx 文件（可能损坏或扩展名不符），请用 Excel 打开后重新另存为 .xlsx"
+        reason = "zip 头正常但内部 XML 损坏或加密（如 Office 密码加密 / 文档透明加密）"
+    elif head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        reason = "实为旧版 .xls（OLE2）或加密的 Office 文档"
+    else:
+        stripped = head.lstrip().lower()
+        if stripped.startswith((b"<html", b"<!doctype", b"<table", b"<?xml")):
+            reason = "实为 HTML/XML 网页表格"
+        elif stripped.startswith(b"\xef\xbb\xbf") or (b"," in head[:200] and b"\n" in head[:200]):
+            reason = "疑似 CSV/文本文件改了 .xlsx 后缀"
+        else:
+            reason = "非标准文件头（可能是文档透明加密/安全软件加密、占位文件或文件损坏）"
+    return f"{reason}；文件头[{head_hex}]，请用 Excel 打开并另存为 .xlsx 后再试"
 
 
 def open_readonly(path: Path, data_only: bool = True):
